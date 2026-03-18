@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>经典坦克大战</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: radial-gradient(ellipse at 50% 0%, #1a2835 0%, #0d1117 60%);
+            color: #fff;
+            font-family: "微软雅黑", sans-serif;
+            padding: 16px;
+            min-height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 960px;
+            height: 720px;
+            max-width: 100%;
+            background-color: #152218;
+            background-image:
+                linear-gradient(rgba(0, 255, 100, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 100, 0.04) 1px, transparent 1px);
+            background-size: 40px 40px;
+            border: 4px solid #3a5a40;
+            box-shadow:
+                0 0 40px rgba(0, 200, 120, 0.12),
+                inset 0 0 80px rgba(0, 0, 0, 0.35);
+            overflow: hidden;
+        }
+
+        .tank {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .tank-visual {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-origin: 50% 50%;
+            transition: transform 0.08s ease-out;
+        }
+
+        .tank-track {
+            position: absolute;
+            width: 9px;
+            height: 100%;
+            background: linear-gradient(90deg, #1a1a1a 0%, #333 30%, #444 50%, #333 70%, #1a1a1a 100%);
+            border-radius: 2px;
+            border: 1px solid #111;
+            top: 0;
+        }
+        .tank-track.left { left: 1px; }
+        .tank-track.right { right: 1px; }
+
+        .enemy-tank .tank-track {
+            background: linear-gradient(90deg, #2a1515 0%, #553030 50%, #2a1515 100%);
+        }
+
+        .tank-hull {
+            position: absolute;
+            left: 11px;
+            top: 10px;
+            width: 18px;
+            height: 22px;
+            border-radius: 3px;
+            border: 2px solid rgba(0,0,0,0.35);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
+        }
+
+        .enemy-tank .tank-hull {
+            background: linear-gradient(180deg, #ff6666 0%, #cc2222 50%, #881111 100%);
+        }
+
+        .tank-turret {
+            position: absolute;
+            left: 50%;
+            top: 14px;
+            width: 12px;
+            height: 12px;
+            margin-left: -6px;
+            border-radius: 50%;
+            border: 1px solid rgba(0,0,0,0.4);
+        }
+
+        .enemy-tank .tank-turret {
+            background: linear-gradient(135deg, #dd4444, #990000);
+        }
+
+        .tank-barrel {
+            position: absolute;
+            left: 50%;
+            top: 2px;
+            width: 5px;
+            height: 14px;
+            margin-left: -2.5px;
+            background: linear-gradient(90deg, #222, #444, #222);
+            border-radius: 1px;
+            border: 1px solid #111;
+        }
+
+        /* ========== 玩家坦克：赛博霓虹 ========== */
+        .player-tank {
+            filter: drop-shadow(0 0 8px rgba(0, 255, 255, 0.65)) drop-shadow(0 0 16px rgba(0, 180, 255, 0.35));
+        }
+
+        .player-tank .tank-track {
+            background: linear-gradient(90deg, #0a1620 0%, #1a3a55 25%, #2a5080 50%, #1a3a55 75%, #0a1620 100%);
+            border-color: #00aacc;
+            box-shadow: inset 0 0 6px rgba(0, 255, 255, 0.25);
+        }
+
+        .player-tank .tank-hull {
+            background: linear-gradient(160deg, #1e90ff 0%, #0066cc 35%, #003d7a 70%, #001a40 100%);
+            border-color: rgba(0, 255, 255, 0.5);
+            box-shadow:
+                inset 0 0 12px rgba(0, 255, 255, 0.35),
+                inset 0 -4px 8px rgba(0, 0, 0, 0.4),
+                0 0 10px rgba(0, 200, 255, 0.4);
+            animation: hullPulse 2.2s ease-in-out infinite;
+        }
+
+        @keyframes hullPulse {
+            0%, 100% { box-shadow: inset 0 0 12px rgba(0, 255, 255, 0.35), inset 0 -4px 8px rgba(0,0,0,0.4), 0 0 10px rgba(0, 200, 255, 0.4); }
+            50% { box-shadow: inset 0 0 18px rgba(120, 255, 255, 0.55), inset 0 -4px 8px rgba(0,0,0,0.4), 0 0 18px rgba(0, 255, 255, 0.55); }
+        }
+
+        .player-tank .tank-turret {
+            background: conic-gradient(from 0deg, #00ffff, #0088ff, #0044aa, #00ffff);
+            border: 2px solid rgba(200, 255, 255, 0.8);
+            box-shadow: 0 0 8px #00ffff, inset 0 0 6px rgba(255,255,255,0.3);
+            animation: turretSpin 8s linear infinite;
+        }
+
+        @keyframes turretSpin {
+            to { filter: hue-rotate(360deg); }
+        }
+
+        .player-tank .tank-barrel {
+            background: linear-gradient(90deg, #001a30, #00aadd, #66ffff, #00aadd, #001a30);
+            border-color: #00ffff;
+            box-shadow: 0 0 6px #00ffff;
+        }
+
+        .player-energy-ring {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 34px;
+            height: 34px;
+            margin: -17px 0 0 -17px;
+            border: 1px solid rgba(0, 255, 255, 0.25);
+            border-radius: 6px;
+            pointer-events: none;
+            animation: ringPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes ringPulse {
+            0%, 100% { opacity: 0.4; transform: scale(1); }
+            50% { opacity: 0.9; transform: scale(1.06); }
+        }
+
+        /* 炮口闪光（随炮塔旋转） */
+        .muzzle-flash {
+            position: absolute;
+            left: 50%;
+            top: -6px;
+            width: 16px;
+            height: 22px;
+            margin-left: -8px;
+            background: radial-gradient(ellipse 80% 100% at 50% 0%, #fff 0%, #0ff 25%, #08f 50%, transparent 72%);
+            opacity: 0;
+            pointer-events: none;
+            filter: blur(0.5px);
+            mix-blend-mode: screen;
+        }
+
+        .player-tank.firing .muzzle-flash {
+            animation: muzzleFlash 0.22s ease-out forwards;
+        }
+
+        @keyframes muzzleFlash {
+            0% { opacity: 1; transform: scale(1.35); filter: blur(0px) brightness(1.5); }
+            40% { opacity: 0.95; transform: scale(1); }
+            100% { opacity: 0; transform: scale(0.4); filter: blur(2px); }
+        }
+
+        .player-tank.firing .tank-barrel {
+            animation: barrelRecoil 0.15s ease-out;
+        }
+
+        @keyframes barrelRecoil {
+            0% { transform: translateY(0); }
+            30% { transform: translateY(3px); }
+            100% { transform: translateY(0); }
+        }
+
+        /* 敌方子弹 */
+        .bullet {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background: radial-gradient(circle at 30% 30%, #ffaa66, #cc4400);
+            border-radius: 50%;
+            box-shadow: 0 0 4px #f80;
+            z-index: 5;
+        }
+
+        /* 玩家子弹：能量弹 */
+        .bullet-player {
+            width: 12px;
+            height: 12px;
+            margin-left: -3px;
+            margin-top: -3px;
+            background: radial-gradient(circle at 35% 35%, #fff 0%, #aaffff 20%, #00ffff 45%, #0088ff 75%, #002266 100%);
+            border-radius: 50%;
+            box-shadow:
+                0 0 10px #0ff,
+                0 0 20px #0af,
+                0 0 30px rgba(0, 200, 255, 0.5);
+            animation: bulletPlasma 0.12s ease-in-out infinite alternate;
+            z-index: 6;
+        }
+
+        @keyframes bulletPlasma {
+            from { transform: scale(1); filter: brightness(1); }
+            to { transform: scale(1.08); filter: brightness(1.15); }
+        }
+
+        .bullet-player::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 28px;
+            height: 28px;
+            margin: -14px 0 0 -14px;
+            background: radial-gradient(circle, rgba(0, 255, 255, 0.45) 0%, transparent 65%);
+            animation: trailPulse 0.15s ease-in-out infinite alternate;
+        }
+
+        @keyframes trailPulse {
+            from { opacity: 0.5; transform: scale(0.85); }
+            to { opacity: 1; transform: scale(1.1); }
+        }
+
+        .wall {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #a67c52 0%, #6b4423 50%, #4a2f18 100%);
+            border: 2px solid #3d2814;
+            box-shadow: inset 0 0 8px rgba(0,0,0,0.3);
+        }
+
+        .explosion {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: radial-gradient(circle, #ff0, #f80, #f00, transparent 70%);
+            border-radius: 50%;
+            animation: explode 0.35s ease-out forwards;
+            pointer-events: none;
+        }
+
+        @keyframes explode {
+            0% { transform: scale(0.4); opacity: 1; }
+            50% { transform: scale(1.3); opacity: 0.85; }
+            100% { transform: scale(2.2); opacity: 0; }
+        }
+
+        #score-panel {
+            margin-bottom: 10px;
+            font-size: 20px;
+            padding: 10px 24px;
+            background: linear-gradient(180deg, #2a3540, #1a2228);
+            border-radius: 10px;
+            border: 1px solid rgba(0, 255, 255, 0.15);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 52px;
+            font-weight: bold;
+            color: #ff4444;
+            text-shadow: 0 0 20px #f00, 2px 2px 8px #000;
+            display: none;
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        #controls {
+            margin-top: 12px;
+            font-size: 14px;
+            color: #9ab;
+            max-width: 960px;
+            text-align: center;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div id="score-panel">
+        得分: <span id="score">0</span> | 剩余生命: <span id="lives">3</span>
+        <span style="opacity:0.7;font-size:14px;margin-left:12px;">🔊 首次按键后启用音效</span>
+    </div>
+    <div id="game-container">
+        <div id="game-over">游戏结束!</div>
+    </div>
+    <div id="controls">
+        操作说明: ↑↓←→ 移动坦克 | 空格键 发射能量弹<br>
+        战场 960×720 · 敌方移速已降低
+    </div>
+
+    <script>
+        const config = {
+            tankSize: 40,
+            bulletSpeed: 9,
+            bulletSpeedPlayer: 11,
+            playerSpeed: 3.8,
+            enemySpeed: 1.05,
+            enemySpawnInterval: 3000,
+            bulletCooldown: 380,
+            gameWidth: 960,
+            gameHeight: 720,
+            maxEnemies: 6,
+            wallCount: 42
+        };
+
+        const DIRECTION_ROTATE = { up: 0, right: 90, down: 180, left: -90 };
+
+        const gameState = {
+            score: 0,
+            lives: 3,
+            isGameOver: false,
+            lastBulletTime: 0,
+            keys: {},
+            tanks: [],
+            bullets: [],
+            walls: [],
+            explosions: [],
+            wallGrid: new Set()
+        };
+
+        let audioCtx = null;
+
+        function ensureAudio() {
+            if (!audioCtx) {
+                try {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                } catch (e) { return null; }
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        }
+
+        function playShootPlayer() {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const t = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            const g = ctx.createGain();
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = 1200;
+            filter.Q.value = 2;
+            osc.type = 'square';
+            osc2.type = 'sine';
+            osc.frequency.setValueAtTime(420, t);
+            osc.frequency.exponentialRampToValueAtTime(1800, t + 0.04);
+            osc2.frequency.setValueAtTime(880, t);
+            osc2.frequency.exponentialRampToValueAtTime(2200, t + 0.05);
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(0.12, t + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+            osc.connect(filter);
+            osc2.connect(filter);
+            filter.connect(g);
+            g.connect(ctx.destination);
+            osc.start(t);
+            osc2.start(t);
+            osc.stop(t + 0.15);
+            osc2.stop(t + 0.15);
+        }
+
+        function playShootEnemy() {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const t = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(280, t);
+            osc.frequency.exponentialRampToValueAtTime(120, t + 0.1);
+            g.gain.setValueAtTime(0.06, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.12);
+        }
+
+        function playExplosion() {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const t = ctx.currentTime;
+            const dur = 0.28;
+            const n = Math.floor(ctx.sampleRate * dur);
+            const buffer = ctx.createBuffer(1, n, ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < n; i++) {
+                const env = Math.exp(-i / (ctx.sampleRate * 0.045));
+                data[i] = (Math.random() * 2 - 1) * env * 0.9;
+            }
+            const src = ctx.createBufferSource();
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(900, t);
+            filter.frequency.exponentialRampToValueAtTime(80, t + dur);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.22, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            src.buffer = buffer;
+            src.connect(filter);
+            filter.connect(g);
+            g.connect(ctx.destination);
+            src.start(t);
+        }
+
+        function playWallHit() {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const t = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(200, t);
+            osc.frequency.exponentialRampToValueAtTime(60, t + 0.08);
+            g.gain.setValueAtTime(0.08, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.1);
+        }
+
+        const gameContainer = document.getElementById('game-container');
+        const scoreElement = document.getElementById('score');
+        const livesElement = document.getElementById('lives');
+        const gameOverElement = document.getElementById('game-over');
+
+        function gridKey(x, y) {
+            return `${Math.round(x / config.tankSize)},${Math.round(y / config.tankSize)}`;
+        }
+
+        function isWallAt(x, y) {
+            return gameState.wallGrid.has(gridKey(x, y));
+        }
+
+        function initWalls() {
+            const playerGx = Math.floor((config.gameWidth / 2 - config.tankSize / 2) / config.tankSize);
+            const playerGy = Math.floor((config.gameHeight - config.tankSize * 2) / config.tankSize);
+            let placed = 0;
+            let guard = 0;
+            while (placed < config.wallCount && guard++ < 400) {
+                const gx = Math.floor(Math.random() * (config.gameWidth / config.tankSize));
+                const gy = Math.floor(Math.random() * (config.gameHeight / config.tankSize));
+                if (gx === playerGx && gy === playerGy) continue;
+                if (gx === playerGx && gy === playerGy + 1) continue;
+                const x = gx * config.tankSize;
+                const y = gy * config.tankSize;
+                const key = gridKey(x, y);
+                if (gameState.wallGrid.has(key)) continue;
+                gameState.wallGrid.add(key);
+                const wall = { x, y, element: document.createElement('div') };
+                wall.element.className = 'wall';
+                wall.element.style.left = `${x}px`;
+                wall.element.style.top = `${y}px`;
+                gameContainer.appendChild(wall.element);
+                gameState.walls.push(wall);
+                placed++;
+            }
+        }
+
+        function enemyTankVisualHTML() {
+            return (
+                '<div class="tank-visual">' +
+                '<div class="tank-track left"></div>' +
+                '<div class="tank-track right"></div>' +
+                '<div class="tank-hull"></div>' +
+                '<div class="tank-turret"></div>' +
+                '<div class="tank-barrel"></div>' +
+                '</div>'
+            );
+        }
+
+        function playerTankVisualHTML() {
+            return (
+                '<div class="player-energy-ring"></div>' +
+                '<div class="tank-visual">' +
+                '<div class="tank-track left"></div>' +
+                '<div class="tank-track right"></div>' +
+                '<div class="tank-hull"></div>' +
+                '<div class="tank-turret"></div>' +
+                '<div class="tank-barrel"></div>' +
+                '<div class="muzzle-flash"></div>' +
+                '</div>'
+            );
+        }
+
+        function updateTankRotation(tank) {
+            const visual = tank.element.querySelector('.tank-visual');
+            if (visual) {
+                visual.style.transform = `rotate(${DIRECTION_ROTATE[tank.direction] || 0}deg)`;
+            }
+        }
+
+        function createPlayerTank() {
+            const tank = {
+                type: 'player',
+                x: config.gameWidth / 2 - config.tankSize / 2,
+                y: config.gameHeight - config.tankSize * 2,
+                direction: 'up',
+                speed: config.playerSpeed,
+                element: document.createElement('div')
+            };
+            tank.element.className = 'tank player-tank';
+            tank.element.innerHTML = playerTankVisualHTML();
+            tank.element.style.left = `${tank.x}px`;
+            tank.element.style.top = `${tank.y}px`;
+            updateTankRotation(tank);
+            gameContainer.appendChild(tank.element);
+            gameState.tanks.push(tank);
+            return tank;
+        }
+
+        function canSpawnEnemyAt(x, y) {
+            if (isWallAt(x, y)) return false;
+            for (const t of gameState.tanks) {
+                if (t.x === x && t.y === y) return false;
+            }
+            return true;
+        }
+
+        function createEnemyTank() {
+            if (gameState.isGameOver) return;
+            const enemyCount = gameState.tanks.filter(t => t.type === 'enemy').length;
+            if (enemyCount >= config.maxEnemies) return;
+
+            let x, tries = 0;
+            do {
+                x = Math.floor(Math.random() * (config.gameWidth / config.tankSize)) * config.tankSize;
+                tries++;
+            } while (!canSpawnEnemyAt(x, config.tankSize) && tries < 50);
+            if (!canSpawnEnemyAt(x, config.tankSize)) return;
+
+            const tank = {
+                type: 'enemy',
+                x,
+                y: config.tankSize,
+                direction: 'down',
+                speed: config.enemySpeed,
+                element: document.createElement('div'),
+                moveTimer: setInterval(() => {
+                    if (gameState.isGameOver) return;
+                    if (Math.random() < 0.07) {
+                        const directions = ['up', 'down', 'left', 'right'];
+                        tank.direction = directions[Math.floor(Math.random() * directions.length)];
+                        updateTankRotation(tank);
+                    }
+                }, 900)
+            };
+
+            tank.element.className = 'tank enemy-tank';
+            tank.element.innerHTML = enemyTankVisualHTML();
+            tank.element.style.left = `${tank.x}px`;
+            tank.element.style.top = `${tank.y}px`;
+            updateTankRotation(tank);
+            gameContainer.appendChild(tank.element);
+            gameState.tanks.push(tank);
+
+            tank.shootTimer = setInterval(() => {
+                if (gameState.isGameOver) return;
+                if (Math.random() < 0.11) shootBullet(tank);
+            }, 2400);
+        }
+
+        const PLAYER_BULLET_HALF = 6;
+
+        function shootBullet(tank) {
+            const now = Date.now();
+            const isPlayer = tank.type === 'player';
+            if (isPlayer) {
+                if (now - gameState.lastBulletTime < config.bulletCooldown) return;
+                gameState.lastBulletTime = now;
+            }
+
+            let bulletX, bulletY;
+            const half = isPlayer ? PLAYER_BULLET_HALF : 3;
+            switch (tank.direction) {
+                case 'up':
+                    bulletX = tank.x + config.tankSize / 2 - half;
+                    bulletY = tank.y - (isPlayer ? 10 : 6);
+                    break;
+                case 'down':
+                    bulletX = tank.x + config.tankSize / 2 - half;
+                    bulletY = tank.y + config.tankSize;
+                    break;
+                case 'left':
+                    bulletX = tank.x - (isPlayer ? 10 : 6);
+                    bulletY = tank.y + config.tankSize / 2 - half;
+                    break;
+                case 'right':
+                    bulletX = tank.x + config.tankSize;
+                    bulletY = tank.y + config.tankSize / 2 - half;
+                    break;
+                default:
+                    return;
+            }
+
+            if (isPlayer) {
+                tank.element.classList.remove('firing');
+                void tank.element.offsetWidth;
+                tank.element.classList.add('firing');
+                setTimeout(() => tank.element.classList.remove('firing'), 220);
+                playShootPlayer();
+            } else {
+                playShootEnemy();
+            }
+
+            const bullet = {
+                owner: tank.type,
+                x: bulletX,
+                y: bulletY,
+                direction: tank.direction,
+                speed: isPlayer ? config.bulletSpeedPlayer : config.bulletSpeed,
+                half: isPlayer ? PLAYER_BULLET_HALF : 3,
+                element: document.createElement('div')
+            };
+            bullet.element.className = isPlayer ? 'bullet bullet-player' : 'bullet';
+            bullet.element.style.left = `${bullet.x}px`;
+            bullet.element.style.top = `${bullet.y}px`;
+            gameContainer.appendChild(bullet.element);
+            gameState.bullets.push(bullet);
+        }
+
+        function checkCollision(x, y, width = config.tankSize, height = config.tankSize, excludeTank = null) {
+            if (x < 0 || x + width > config.gameWidth || y < 0 || y + height > config.gameHeight) {
+                return true;
+            }
+
+            for (const wall of gameState.walls) {
+                if (
+                    x < wall.x + config.tankSize &&
+                    x + width > wall.x &&
+                    y < wall.y + config.tankSize &&
+                    y + height > wall.y
+                ) {
+                    return true;
+                }
+            }
+
+            for (const tank of gameState.tanks) {
+                if (excludeTank && tank === excludeTank) continue;
+                if (
+                    x < tank.x + config.tankSize &&
+                    x + width > tank.x &&
+                    y < tank.y + config.tankSize &&
+                    y + height > tank.y
+                ) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        function bulletHitsRect(bullet, rx, ry, rw, rh) {
+            const h = bullet.half;
+            return (
+                bullet.x < rx + rw &&
+                bullet.x + h * 2 > rx &&
+                bullet.y < ry + rh &&
+                bullet.y + h * 2 > ry
+            );
+        }
+
+        function createExplosion(x, y) {
+            playExplosion();
+            const explosion = {
+                x,
+                y,
+                element: document.createElement('div')
+            };
+            explosion.element.className = 'explosion';
+            explosion.element.style.left = `${x}px`;
+            explosion.element.style.top = `${y}px`;
+            gameContainer.appendChild(explosion.element);
+            gameState.explosions.push(explosion);
+
+            setTimeout(() => {
+                explosion.element.remove();
+                gameState.explosions = gameState.explosions.filter(e => e !== explosion);
+            }, 350);
+        }
+
+        function handleBulletHits() {
+            for (let i = gameState.bullets.length - 1; i >= 0; i--) {
+                const bullet = gameState.bullets[i];
+                let hit = false;
+
+                for (let j = gameState.tanks.length - 1; j >= 0; j--) {
+                    const tank = gameState.tanks[j];
+                    if (bullet.owner === tank.type) continue;
+
+                    if (bulletHitsRect(bullet, tank.x, tank.y, config.tankSize, config.tankSize)) {
+                        createExplosion(tank.x, tank.y);
+
+                        tank.element.remove();
+                        if (tank.moveTimer) clearInterval(tank.moveTimer);
+                        if (tank.shootTimer) clearInterval(tank.shootTimer);
+                        gameState.tanks.splice(j, 1);
+
+                        if (tank.type === 'enemy') {
+                            gameState.score += 10;
+                            scoreElement.textContent = gameState.score;
+                        } else if (tank.type === 'player') {
+                            gameState.lives -= 1;
+                            livesElement.textContent = gameState.lives;
+
+                            if (gameState.lives <= 0) {
+                                gameState.isGameOver = true;
+                                gameOverElement.style.display = 'block';
+                                bullet.element.remove();
+                                gameState.bullets.splice(i, 1);
+                                return;
+                            }
+                            setTimeout(() => {
+                                if (!gameState.isGameOver) createPlayerTank();
+                            }, 500);
+                        }
+
+                        bullet.element.remove();
+                        gameState.bullets.splice(i, 1);
+                        hit = true;
+                        break;
+                    }
+                }
+
+                if (hit) continue;
+
+                for (let j = gameState.walls.length - 1; j >= 0; j--) {
+                    const wall = gameState.walls[j];
+                    if (bulletHitsRect(bullet, wall.x, wall.y, config.tankSize, config.tankSize)) {
+                        playWallHit();
+                        bullet.element.remove();
+                        gameState.bullets.splice(i, 1);
+                        hit = true;
+                        break;
+                    }
+                }
+
+                if (hit) continue;
+
+                const margin = 20;
+                if (
+                    bullet.x < -margin ||
+                    bullet.x > config.gameWidth + margin ||
+                    bullet.y < -margin ||
+                    bullet.y > config.gameHeight + margin
+                ) {
+                    bullet.element.remove();
+                    gameState.bullets.splice(i, 1);
+                }
+            }
+        }
+
+        function updateGame() {
+            if (gameState.isGameOver) return;
+
+            const playerTank = gameState.tanks.find(t => t.type === 'player');
+            if (playerTank) {
+                let newX = playerTank.x;
+                let newY = playerTank.y;
+                let moved = false;
+
+                if (gameState.keys['ArrowUp']) {
+                    playerTank.direction = 'up';
+                    newY -= playerTank.speed;
+                    moved = true;
+                } else if (gameState.keys['ArrowDown']) {
+                    playerTank.direction = 'down';
+                    newY += playerTank.speed;
+                    moved = true;
+                } else if (gameState.keys['ArrowLeft']) {
+                    playerTank.direction = 'left';
+                    newX -= playerTank.speed;
+                    moved = true;
+                } else if (gameState.keys['ArrowRight']) {
+                    playerTank.direction = 'right';
+                    newX += playerTank.speed;
+                    moved = true;
+                }
+
+                if (moved) {
+                    ensureAudio();
+                    if (!checkCollision(newX, newY, config.tankSize, config.tankSize, playerTank)) {
+                        playerTank.x = newX;
+                        playerTank.y = newY;
+                        playerTank.element.style.left = `${playerTank.x}px`;
+                        playerTank.element.style.top = `${playerTank.y}px`;
+                    }
+                    updateTankRotation(playerTank);
+                }
+            }
+
+            gameState.tanks.forEach(tank => {
+                if (tank.type !== 'enemy') return;
+
+                let newX = tank.x;
+                let newY = tank.y;
+
+                switch (tank.direction) {
+                    case 'up':
+                        newY -= tank.speed;
+                        break;
+                    case 'down':
+                        newY += tank.speed;
+                        break;
+                    case 'left':
+                        newX -= tank.speed;
+                        break;
+                    case 'right':
+                        newX += tank.speed;
+                        break;
+                }
+
+                if (checkCollision(newX, newY, config.tankSize, config.tankSize, tank)) {
+                    const directions = ['up', 'down', 'left', 'right'];
+                    tank.direction = directions[Math.floor(Math.random() * directions.length)];
+                    updateTankRotation(tank);
+                } else {
+                    tank.x = newX;
+                    tank.y = newY;
+                    tank.element.style.left = `${tank.x}px`;
+                    tank.element.style.top = `${tank.y}px`;
+                }
+            });
+
+            gameState.bullets.forEach(bullet => {
+                switch (bullet.direction) {
+                    case 'up':
+                        bullet.y -= bullet.speed;
+                        break;
+                    case 'down':
+                        bullet.y += bullet.speed;
+                        break;
+                    case 'left':
+                        bullet.x -= bullet.speed;
+                        break;
+                    case 'right':
+                        bullet.x += bullet.speed;
+                        break;
+                }
+                bullet.element.style.left = `${bullet.x}px`;
+                bullet.element.style.top = `${bullet.y}px`;
+            });
+
+            handleBulletHits();
+            requestAnimationFrame(updateGame);
+        }
+
+        document.addEventListener('keydown', (e) => {
+            ensureAudio();
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+                e.preventDefault();
+            }
+            gameState.keys[e.key] = true;
+
+            if (e.key === ' ' && !gameState.isGameOver) {
+                const pt = gameState.tanks.find(t => t.type === 'player');
+                if (pt) shootBullet(pt);
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            gameState.keys[e.key] = false;
+        });
+
+        function initGame() {
+            initWalls();
+            createPlayerTank();
+            setInterval(createEnemyTank, config.enemySpawnInterval);
+            requestAnimationFrame(updateGame);
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
