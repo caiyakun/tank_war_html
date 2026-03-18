@@ -344,7 +344,7 @@
         击毁: <span id="kills-progress">0</span>/<span id="kills-needed">10</span> |
         得分: <span id="score">0</span> |
         生命: <span id="lives">3</span>
-        <span style="opacity:0.75;font-size:13px;display:block;margin-top:6px;">🔊 首次按键启用音效 · <b>R</b> 卡死时传送回安全区</span>
+        <span style="opacity:0.75;font-size:13px;display:block;margin-top:6px;">🔊 首次按键启用音效与背景音乐 · <b>M</b> <span id="bgm-label">关音乐</span> · <b>R</b> 卡死传送</span>
         <div id="hint-strip">
             <div><span class="tag">📦 技能包</span> 每隔约 <strong id="hint-pu-range">—</strong> 秒随机掉落 · 下一个约 <strong id="hint-pu-sec">—</strong> 秒后 · <span id="hint-buffs" style="color:#9cf">增益：无</span></div>
             <div><span class="tag">👾 大 BOSS</span> <span id="hint-boss-line">—</span></div>
@@ -357,7 +357,7 @@
         <div id="victory-screen">🎉 五关通关！<br><span style="font-size:28px">你是最强车长</span></div>
     </div>
     <div id="controls">
-        ↑↓←→ 移动 | 空格 射击 | <b>R</b> 脱离卡死<br>
+        ↑↓←→ 移动 | 空格 射击 | <b>M</b> 背景音乐开关 | <b>R</b> 脱离卡死<br>
         技能包：<b>散</b>三连发 <b>连</b>速射 <b>♥</b>生命 <b>盾</b>+10秒无敌(可叠加) <b>花</b>天女散花 <b>束</b>激光束 <b>巨</b>可叠加(越大越强、需更多发敌弹才阵亡) · <span style="color:#fa8">掉命后全部技能包效果清空</span>
     </div>
 
@@ -426,15 +426,138 @@
             nextPowerupAt: 0,
             stuckFrames: 0,
             spawnTimerId: null,
-            bossDueAt: 0
+            bossDueAt: 0,
+            bgmMuted: false
         };
 
         let audioCtx = null;
+        const bgmState = { intervalId: null, drones: [], master: null };
+
+        function stopBackgroundMusic() {
+            if (bgmState.intervalId) {
+                clearInterval(bgmState.intervalId);
+                bgmState.intervalId = null;
+            }
+            bgmState.drones.forEach(n => {
+                try {
+                    n.stop();
+                    n.disconnect();
+                } catch (e) {}
+            });
+            bgmState.drones = [];
+            if (bgmState.master) {
+                try { bgmState.master.disconnect(); } catch (e) {}
+                bgmState.master = null;
+            }
+        }
+
+        function startBackgroundMusic() {
+            if (!audioCtx || gameState.bgmMuted || bgmState.intervalId) return;
+            const ctx = audioCtx;
+            const master = ctx.createGain();
+            master.gain.value = 0.052;
+            master.connect(ctx.destination);
+            bgmState.master = master;
+
+            const d1 = ctx.createOscillator();
+            d1.type = 'sine';
+            d1.frequency.value = 58;
+            const g1 = ctx.createGain();
+            g1.gain.value = 0.42;
+            d1.connect(g1);
+            g1.connect(master);
+            d1.start();
+            bgmState.drones.push(d1);
+
+            const d2 = ctx.createOscillator();
+            d2.type = 'triangle';
+            d2.frequency.value = 116;
+            const g2 = ctx.createGain();
+            g2.gain.value = 0.1;
+            const lp = ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.value = 320;
+            lp.Q.value = 0.7;
+            d2.connect(lp);
+            lp.connect(g2);
+            g2.connect(master);
+            d2.start();
+            bgmState.drones.push(d2);
+
+            const d3 = ctx.createOscillator();
+            d3.type = 'sine';
+            d3.frequency.value = 174;
+            const g3 = ctx.createGain();
+            g3.gain.value = 0.06;
+            const lp3 = ctx.createBiquadFilter();
+            lp3.type = 'lowpass';
+            lp3.frequency.value = 240;
+            d3.connect(lp3);
+            lp3.connect(g3);
+            g3.connect(master);
+            d3.start();
+            bgmState.drones.push(d3);
+
+            const bassLine = [49, 49, 65, 49, 55, 65, 49, 73];
+            const arp = [196, 233, 262, 294, 262, 233, 220, 196];
+            let step = 0;
+            bgmState.intervalId = setInterval(() => {
+                if (!bgmState.master || gameState.bgmMuted) return;
+                const t = ctx.currentTime;
+                const root = bassLine[step % bassLine.length];
+                const hi = arp[step % arp.length];
+                step++;
+
+                const b = ctx.createOscillator();
+                b.type = 'triangle';
+                b.frequency.value = root;
+                const gb = ctx.createGain();
+                gb.gain.setValueAtTime(0, t);
+                gb.gain.linearRampToValueAtTime(0.055, t + 0.04);
+                gb.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+                b.connect(gb);
+                gb.connect(master);
+                b.start(t);
+                b.stop(t + 0.36);
+
+                const a = ctx.createOscillator();
+                a.type = 'sine';
+                a.frequency.value = hi;
+                const ga = ctx.createGain();
+                ga.gain.setValueAtTime(0, t);
+                ga.gain.linearRampToValueAtTime(0.028, t + 0.02);
+                ga.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+                a.connect(ga);
+                ga.connect(master);
+                a.start(t);
+                a.stop(t + 0.24);
+            }, 360);
+        }
+
+        function updateBgmLabel() {
+            const el = document.getElementById('bgm-label');
+            if (el) el.textContent = gameState.bgmMuted ? '开音乐' : '关音乐';
+        }
+
+        function toggleBackgroundMusic() {
+            gameState.bgmMuted = !gameState.bgmMuted;
+            if (gameState.bgmMuted) stopBackgroundMusic();
+            else {
+                if (!audioCtx) {
+                    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+                }
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+                startBackgroundMusic();
+            }
+            updateBgmLabel();
+        }
+
         function ensureAudio() {
             if (!audioCtx) {
                 try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
             }
             if (audioCtx.state === 'suspended') audioCtx.resume();
+            startBackgroundMusic();
             return audioCtx;
         }
         function playShootPlayer() {
@@ -1730,6 +1853,11 @@
 
         document.addEventListener('keydown', (e) => {
             ensureAudio();
+            if (e.key === 'm' || e.key === 'M') {
+                e.preventDefault();
+                toggleBackgroundMusic();
+                return;
+            }
             if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
             if (e.key === 'r' || e.key === 'R') {
                 if (!gameState.isGameOver && !gameState.gameWon) teleportPlayerToSafety();
@@ -1752,6 +1880,7 @@
             spawnPowerup();
             scheduleNextPowerup();
             requestAnimationFrame(updateGame);
+            updateBgmLabel();
         }
 
         initGame();
